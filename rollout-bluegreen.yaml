@@ -1,0 +1,62 @@
+# Variante Blue Green. Se aplica como alternativa a rollout-canary.yaml.
+apiVersion: v1
+kind: Service
+metadata:
+  name: checkout-bg-active
+  namespace: progressive-delivery
+spec:
+  selector:
+    app: checkout-bluegreen
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: checkout-bg-preview
+  namespace: progressive-delivery
+spec:
+  selector:
+    app: checkout-bluegreen
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: checkout-bluegreen
+  namespace: progressive-delivery
+spec:
+  replicas: 3
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app: checkout-bluegreen
+  strategy:
+    blueGreen:
+      activeService: checkout-bg-active
+      previewService: checkout-bg-preview
+      autoPromotionEnabled: false
+      previewReplicaCount: 3
+      scaleDownDelaySeconds: 30
+  template:
+    metadata:
+      labels:
+        app: checkout-bluegreen
+    spec:
+      containers:
+        - name: checkout
+          image: nginx:1.25-alpine # v1 azul/activa
+          ports:
+            - name: http
+              containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 5

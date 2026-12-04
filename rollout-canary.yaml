@@ -1,0 +1,91 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: checkout
+  namespace: progressive-delivery
+spec:
+  # Entrada de usuarios: Kubernetes distribuye entre las réplicas listas.
+  # El peso es aproximado, ya que no se configura un router HTTP.
+  selector:
+    app: checkout-canary
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: checkout-stable
+  namespace: progressive-delivery
+spec:
+  selector:
+    app: checkout-canary
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: checkout-canary
+  namespace: progressive-delivery
+spec:
+  selector:
+    app: checkout-canary
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: checkout-canary
+  namespace: progressive-delivery
+spec:
+  replicas: 5
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app: checkout-canary
+  strategy:
+    canary:
+      stableService: checkout-stable
+      canaryService: checkout-canary
+      maxSurge: 1
+      maxUnavailable: 0
+      steps:
+        - setWeight: 20
+        - pause:
+            duration: 10m
+        - setWeight: 40
+        - pause:
+            duration: 10m
+        - setWeight: 60
+        - pause:
+            duration: 10m
+        - setWeight: 80
+        - pause:
+            duration: 10m
+        # La aprobación final es obligatoria antes de enviar el 100 % a v2.
+        - pause: {}
+        - setWeight: 100
+  template:
+    metadata:
+      labels:
+        app: checkout-canary
+    spec:
+      containers:
+        - name: checkout
+          image: nginx:1.25-alpine # v1 estable
+          ports:
+            - name: http
+              containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 5
